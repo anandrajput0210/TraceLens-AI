@@ -69,6 +69,8 @@ class FindingRecord(Base):
     context_score: Mapped[float] = mapped_column()
     risk_level: Mapped[str] = mapped_column(String(32))
     risk_path: Mapped[list] = mapped_column(json_type)
+    fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    detected_by: Mapped[str] = mapped_column(String(32), default="tracelens")
 
 
 class ApiKey(Base):

@@ -12,7 +12,7 @@ STORE = AnalysisStore()
 
 
 def serialize_finding(finding):
-    return {
+    payload = {
         "id": finding.id,
         "rule_id": finding.rule_id,
         "title": finding.title,
@@ -44,6 +44,9 @@ def serialize_finding(finding):
             for node in finding.risk_path
         ],
     }
+    payload["fingerprint"] = getattr(finding, "fingerprint", None)
+    payload["detected_by"] = getattr(finding, "detected_by", "tracelens")
+    return payload
 
 
 def run_analysis(

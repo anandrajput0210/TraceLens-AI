@@ -25,6 +25,8 @@ class Finding:
     risk_level: str = "INFO"
 
     risk_path: list[str] = field(default_factory=list)
+    fingerprint: str | None = None
+    detected_by: str = "tracelens"
 
     explanation: str | None = None
     impact: str | None = None

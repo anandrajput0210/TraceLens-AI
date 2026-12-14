@@ -1,0 +1,1 @@
+"""SecuVanta-compatible secondary detectors."""

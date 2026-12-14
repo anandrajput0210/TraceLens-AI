@@ -110,6 +110,8 @@ class AnalysisStore:
                     context_score=payload["context_score"],
                     risk_level=payload["risk_level"],
                     risk_path=payload["risk_path"],
+                    fingerprint=payload.get("fingerprint"),
+                    detected_by=payload.get("detected_by", "tracelens"),
                 )
                 session.add(record)
             session.commit()
@@ -161,6 +163,8 @@ class AnalysisStore:
                     "context_score": record.context_score,
                     "risk_level": record.risk_level,
                     "risk_path": record.risk_path,
+                    "fingerprint": record.fingerprint,
+                    "detected_by": record.detected_by,
                 })
             return base
 
