@@ -6,10 +6,10 @@ from fastapi.testclient import TestClient
 from app.main import app
 from zipfile import ZipFile
 from app.services.analysis_service import (
-    ANALYSES,
     create_analysis,
     run_analysis,
 )
+from app.services.analysis_store import AnalysisStore
 from app.services.archive_service import safe_extract_zip
 from app.scanner.engine import ScannerEngine
 from app.services.repository_service import discover_files
@@ -336,7 +336,7 @@ def test_analysis_pipeline_completes(tmp_path):
         repository.name,
     )
 
-    result = ANALYSES[analysis_id]
+    result = AnalysisStore().get(analysis_id)
 
     assert result["status"] == "completed"
     assert result["progress"] == 100
@@ -387,7 +387,7 @@ def test_analysis_becomes_partial_when_scanner_fails(
         repository.name,
     )
 
-    result = ANALYSES[analysis_id]
+    result = AnalysisStore().get(analysis_id)
 
     assert result["status"] == "partial"
     assert result["progress"] == 100
@@ -436,7 +436,7 @@ def test_analysis_becomes_partial_when_scanner_fails(
         repository.name,
     )
 
-    result = ANALYSES[analysis_id]
+    result = AnalysisStore().get(analysis_id)
 
     assert result["status"] == "partial"
     assert result["progress"] == 100
@@ -1509,7 +1509,6 @@ def test_github_repository_analysis_completes(
     from fastapi.testclient import TestClient
 
     from app.main import app
-    from app.services.analysis_service import ANALYSES
 
     client = TestClient(app)
 
@@ -1597,7 +1596,7 @@ def admin_users():
     # Check the actual analysis result.
     # -----------------------------------------------------
 
-    analysis = ANALYSES.get(analysis_id)
+    analysis = AnalysisStore().get(analysis_id)
 
     assert analysis is not None
 

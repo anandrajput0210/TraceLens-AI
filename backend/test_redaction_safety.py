@@ -135,7 +135,7 @@ def test_analysis_failure_does_not_expose_secret(
         repository.name,
     )
 
-    result = analysis_service.ANALYSES[analysis_id]
+    result = analysis_service.STORE.get(analysis_id)
 
     assert result["status"] == "failed"
     assert secret not in repr(result)
