@@ -11,7 +11,9 @@ from fastapi import (
     Form,
     HTTPException,
     UploadFile,
+    Depends,
 )
+from app.auth.dependencies import require_scope
 
 from app.services.archive_service import safe_extract_zip
 from app.services.analysis_service import (
@@ -56,6 +58,7 @@ async def start_analysis(
     background_tasks: BackgroundTasks,
     repository: UploadFile | None = File(None),
     github_url: str | None = Form(None),
+    principal=Depends(require_scope("analyze")),
 ):
     """
     Analyze a repository from either:
@@ -229,7 +232,7 @@ async def start_analysis(
         ) from error
 
 @router.get("/{analysis_id}")
-def get_analysis(analysis_id: str):
+def get_analysis(analysis_id: str, principal=Depends(require_scope("history"))):
     analysis = AnalysisStore().get(analysis_id)
 
     if analysis is None:

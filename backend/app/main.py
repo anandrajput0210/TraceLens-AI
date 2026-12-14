@@ -71,6 +71,11 @@ app.add_middleware(
     max_body_size=51000000,
     paths={"/api/analyze"},
 )
+app.add_middleware(
+    RequestBodySizeLimitMiddleware,
+    max_body_size=16384,
+    paths={"/api/ai/explain"},
+)
 
 
 # =========================================================
@@ -80,9 +85,9 @@ app.add_middleware(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_allowed_origins(),
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
