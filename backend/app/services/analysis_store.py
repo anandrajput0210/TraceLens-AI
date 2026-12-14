@@ -3,15 +3,30 @@ from __future__ import annotations
 import os
 import secrets
 import uuid
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.core.clock import Clock, SystemClock
 from app.db import SessionLocal
-from app.models.db_models import FindingRecord, Owner, Project, Scan
+from app.models.db_models import FindingRecord, FindingHistory, Owner, Project, Scan
+from app.history.lifecycle import analyze_lifecycle
 
 
 LEGACY_OWNER_ID = "00000000-0000-0000-0000-000000000001"
+
+
+def normalize_github_url(url: str | None) -> str | None:
+    if not url:
+        return None
+    normalized = url.strip().rstrip("/")
+    if normalized.startswith("git@github.com:"):
+        normalized = "https://github.com/" + normalized.split(":", 1)[1]
+    if normalized.startswith("http://"):
+        normalized = "https://" + normalized[len("http://"):]
+    if normalized.endswith(".git"):
+        normalized = normalized[:-4]
+    return normalized
 
 
 class AnalysisStore:
@@ -26,19 +41,22 @@ class AnalysisStore:
             session.flush()
         return owner
 
-    def create(self, repository_path: str, owner_id: str = LEGACY_OWNER_ID, source_kind: str = "zip") -> str:
-        repository_name = Path(repository_path).name
+    def create(self, repository_path: str, owner_id: str = LEGACY_OWNER_ID, source_kind: str = "zip", project_name: str | None = None, github_url: str | None = None) -> str:
+        repository_name = (project_name or Path(repository_path).name).strip()
+        github_url = normalize_github_url(github_url)
         now = self.clock.now()
         with SessionLocal() as session:
             self._owner(session, owner_id)
             project = session.query(Project).filter_by(owner_id=owner_id, name=repository_name).first()
+            if project is None and github_url:
+                project = session.query(Project).filter_by(owner_id=owner_id, github_url=github_url).first()
             if project is None:
                 project = Project(
                     id=str(uuid.uuid4()),
                     owner_id=owner_id,
                     name=repository_name,
                     source_kind=source_kind,
-                    github_url=None,
+                    github_url=github_url,
                     created_at=now,
                 )
                 session.add(project)
@@ -89,6 +107,60 @@ class AnalysisStore:
             scan.scoring_policy = scoring_policy
             scan.scanner_errors = scanner_errors
             scan.finished_at = now
+            previous = session.query(Scan).filter(
+                Scan.project_id == scan.project_id,
+                Scan.id != scan_id,
+                Scan.status.in_(["completed", "partial"]),
+            ).order_by(Scan.sequence_number.desc()).first()
+            previous_score = previous.overall_score if previous and previous.overall_score is not None else 0.0
+            scan.score_delta = (overall_score - previous_score) if previous else 0.0
+            can_resolve = status not in {"failed", "partial"} and not scanner_errors
+            if can_resolve:
+                histories = session.query(FindingHistory).filter_by(project_id=scan.project_id).all()
+                before = {
+                    h.fingerprint: {
+                        "status": h.status,
+                        "first_seen_scan_id": h.first_seen_scan_id,
+                        "times_seen": h.times_seen,
+                        "fixed_at": h.fixed_at,
+                        "regressed_count": h.regressed_count,
+                    }
+                    for h in histories
+                }
+                current = {p.get("fingerprint") for p in finding_payloads if p.get("fingerprint")}
+                states, summary = analyze_lifecycle(before, current, now)
+                scan.lifecycle_summary = summary
+                for fp, state in states.items():
+                    history = session.query(FindingHistory).filter_by(project_id=scan.project_id, fingerprint=fp).first()
+                    payload = next((p for p in finding_payloads if p.get("fingerprint") == fp), {})
+                    if history is None:
+                        history = FindingHistory(
+                            id=str(uuid.uuid4()),
+                            project_id=scan.project_id,
+                            fingerprint=fp,
+                            status=state["status"],
+                            first_seen_scan_id=scan_id if state["status"] != "FIXED" else state["first_seen_scan_id"],
+                            last_seen_scan_id=scan_id if state["status"] != "FIXED" else history.last_seen_scan_id if history else None,
+                            times_seen=state["times_seen"],
+                            fixed_at=state["fixed_at"],
+                            regressed_count=state["regressed_count"],
+                            rule_id=payload.get("rule_id", ""),
+                            last_file=payload.get("file", ""),
+                        )
+                        session.add(history)
+                    else:
+                        history.status = state["status"]
+                        history.times_seen = state["times_seen"]
+                        history.fixed_at = state["fixed_at"]
+                        history.regressed_count = state["regressed_count"]
+                        if state["status"] != "FIXED":
+                            history.last_seen_scan_id = scan_id
+                            history.last_file = payload.get("file", history.last_file)
+                            history.rule_id = payload.get("rule_id", history.rule_id)
+                        if history.first_seen_scan_id is None:
+                            history.first_seen_scan_id = scan_id
+            else:
+                scan.lifecycle_summary = {"NEW": 0, "PERSISTENT": 0, "REGRESSED": 0, "FIXED": 0, "UNKNOWN": len({p.get("fingerprint") for p in finding_payloads if p.get("fingerprint")})}
             for payload in finding_payloads:
                 record = FindingRecord(
                     id=str(uuid.uuid4()),

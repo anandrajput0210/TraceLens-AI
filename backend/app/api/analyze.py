@@ -58,6 +58,7 @@ async def start_analysis(
     background_tasks: BackgroundTasks,
     repository: UploadFile | None = File(None),
     github_url: str | None = Form(None),
+    project_name: str | None = Form(None),
     principal=Depends(require_scope("analyze")),
 ):
     """
@@ -167,7 +168,10 @@ async def start_analysis(
         # -----------------------------------------------------
 
         analysis_id = create_analysis(
-            repository_path
+            repository_path,
+            project_name=project_name,
+            github_url=github_url,
+            source_kind="github" if has_github else "zip",
         )
 
         # -----------------------------------------------------

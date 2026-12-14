@@ -165,5 +165,8 @@ def run_analysis(
 
 def create_analysis(
     repository_path: str,
+    project_name: str | None = None,
+    github_url: str | None = None,
+    source_kind: str = "zip",
 ):
-    return STORE.create(repository_path)
+    return STORE.create(repository_path, project_name=project_name, github_url=github_url, source_kind=source_kind)

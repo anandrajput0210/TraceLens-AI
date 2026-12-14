@@ -46,6 +46,8 @@ class Scan(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     tracelens_version: Mapped[str] = mapped_column(String(64))
+    lifecycle_summary: Mapped[dict | None] = mapped_column(json_type, nullable=True)
+    score_delta: Mapped[float | None] = mapped_column(nullable=True)
 
 
 class FindingRecord(Base):
@@ -85,3 +87,19 @@ class ApiKey(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class FindingHistory(Base):
+    __tablename__ = "finding_history"
+    __table_args__ = (UniqueConstraint("project_id", "fingerprint", name="uq_history_project_fingerprint"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    first_seen_scan_id: Mapped[str | None] = mapped_column(ForeignKey("scans.id"), nullable=True)
+    last_seen_scan_id: Mapped[str | None] = mapped_column(ForeignKey("scans.id"), nullable=True)
+    times_seen: Mapped[int] = mapped_column(Integer)
+    fixed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    regressed_count: Mapped[int] = mapped_column(Integer)
+    rule_id: Mapped[str] = mapped_column(String(64))
+    last_file: Mapped[str] = mapped_column(String(2048))
