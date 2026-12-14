@@ -1,14 +1,14 @@
 import shutil
-import uuid
 from pathlib import Path
 
 from app.risk.scoring import get_risk_level, scoring_policy
 from app.scanner.engine import ScannerEngine
 from app.services.repository_service import discover_files
 from app.utils.redaction import redact_evidence
+from app.services.analysis_store import AnalysisStore
 
 
-ANALYSES = {}
+STORE = AnalysisStore()
 
 
 def serialize_finding(finding):
@@ -59,8 +59,7 @@ def run_analysis(
     """
 
     try:
-        ANALYSES[analysis_id]["status"] = "scanning"
-        ANALYSES[analysis_id]["progress"] = 25
+        STORE.update_status(analysis_id, "scanning", 25)
 
         # -----------------------------------------------------
         # Discover repository files
@@ -70,8 +69,7 @@ def run_analysis(
             repository_path
         )
 
-        ANALYSES[analysis_id]["status"] = "analyzing"
-        ANALYSES[analysis_id]["progress"] = 50
+        STORE.update_status(analysis_id, "analyzing", 50)
 
         # -----------------------------------------------------
         # Run TraceLens scanner
@@ -124,35 +122,27 @@ def run_analysis(
         # Store analysis result
         # -----------------------------------------------------
 
-        ANALYSES[analysis_id] = {
-            "analysis_id": analysis_id,
-            "status": analysis_status,
-            "progress": 100,
-            "repository": repository_name,
-            "files_analyzed": len(files),
-            "findings_count": len(findings),
-            "overall_score": overall_score,
-            "risk_level": overall_level,
-            "scoring_policy": scoring_policy(),
-
-            "findings": [
-                serialize_finding(finding)
-                for finding in findings
-            ],
-
-            # Scanner errors are exposed so the frontend can
-            # distinguish a complete analysis from a partial one.
-            "errors": scanner_errors,
-        }
+        STORE.complete(
+            analysis_id,
+            repository_name,
+            len(files),
+            len(findings),
+            overall_score,
+            overall_level,
+            scoring_policy(),
+            scanner_errors,
+            [serialize_finding(finding) for finding in findings],
+            analysis_status,
+        )
 
     except Exception as error:
 
-        ANALYSES[analysis_id] = {
-            "analysis_id": analysis_id,
-            "status": "failed",
-            "progress": 100,
-            "error": redact_evidence(str(error)),
-        }
+        STORE.update_status(
+            analysis_id,
+            "failed",
+            100,
+            redact_evidence(str(error)),
+        )
 
     finally:
 
@@ -173,19 +163,4 @@ def run_analysis(
 def create_analysis(
     repository_path: str,
 ):
-    analysis_id = str(
-        uuid.uuid4()
-    )[:8]
-
-    repository_name = Path(
-        repository_path
-    ).name
-
-    ANALYSES[analysis_id] = {
-        "analysis_id": analysis_id,
-        "status": "queued",
-        "progress": 0,
-        "repository": repository_name,
-    }
-
-    return analysis_id
+    return STORE.create(repository_path)

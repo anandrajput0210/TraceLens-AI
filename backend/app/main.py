@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,6 +8,8 @@ from app.middleware.request_size_limit import RequestBodySizeLimitMiddleware
 
 from app.api.analyze import router as analyze_router
 from app.api.ai import router as ai_router
+from app.db import upgrade_database
+from app.services.analysis_store import AnalysisStore
 DEFAULT_ALLOWED_ORIGINS = (
     "http://localhost:3000",
     "http://127.0.0.1:3000",
@@ -47,10 +50,19 @@ def get_allowed_origins() -> list[str]:
     return origins
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if os.getenv("DATABASE_URL", "").startswith("sqlite"):
+        upgrade_database()
+    AnalysisStore().mark_interrupted_restarts()
+    yield
+
+
 app = FastAPI(
     title="TraceLens AI",
     description="Context-aware security risk intelligence",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 # Reject oversized analyze requests before multipart form parsing buffers them.

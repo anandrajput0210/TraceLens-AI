@@ -1,14 +1,37 @@
 services:
+  db:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tracelens}
+      POSTGRES_USER: ${POSTGRES_USER:-tracelens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tracelens}
+    volumes:
+      - tracelens_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    expose:
+      - "5432"
+
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
     environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tracelens}:${POSTGRES_PASSWORD:-tracelens}@db:5432/${POSTGRES_DB:-tracelens}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       TRACELENS_AI_MODEL: ${TRACELENS_AI_MODEL:-gemini-3.5-flash-lite}
       TRACELENS_ALLOWED_ORIGINS: ${TRACELENS_ALLOWED_ORIGINS:-http://localhost:3001,http://127.0.0.1:3001}
     ports:
       - "127.0.0.1:8001:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "python -m app.db upgrade && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     healthcheck:
       test:
         - CMD
@@ -31,3 +54,6 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+volumes:
+  tracelens_db:

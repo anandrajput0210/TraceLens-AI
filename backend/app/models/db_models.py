@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+from datetime import datetime
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+json_type = JSON().with_variant(JSONB(), "postgresql")
+
+
+class Owner(Base):
+    __tablename__ = "owners"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Project(Base):
+    __tablename__ = "projects"
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_projects_owner_name"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("owners.id"), index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    source_kind: Mapped[str] = mapped_column(String(16))
+    github_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Scan(Base):
+    __tablename__ = "scans"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    sequence_number: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(32))
+    progress: Mapped[int] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    files_analyzed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    findings_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    overall_score: Mapped[float | None] = mapped_column(nullable=True)
+    risk_level: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    scoring_policy: Mapped[dict | None] = mapped_column(json_type, nullable=True)
+    scanner_errors: Mapped[list | None] = mapped_column(json_type, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    tracelens_version: Mapped[str] = mapped_column(String(64))
+
+
+class FindingRecord(Base):
+    __tablename__ = "findings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    scan_id: Mapped[str] = mapped_column(ForeignKey("scans.id"), index=True)
+    finding_key: Mapped[str] = mapped_column(String(32))
+    rule_id: Mapped[str] = mapped_column(String(64), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    category: Mapped[str] = mapped_column(String(64))
+    file: Mapped[str] = mapped_column(String(2048))
+    line: Mapped[int] = mapped_column(Integer)
+    evidence: Mapped[str] = mapped_column(Text)
+    base_severity: Mapped[str] = mapped_column(String(32))
+    confidence: Mapped[float] = mapped_column()
+    environment: Mapped[str] = mapped_column(String(32))
+    environment_confidence: Mapped[float] = mapped_column()
+    exposure: Mapped[str] = mapped_column(String(32))
+    exposure_confidence: Mapped[float] = mapped_column()
+    reachability: Mapped[str] = mapped_column(String(32))
+    context_score: Mapped[float] = mapped_column()
+    risk_level: Mapped[str] = mapped_column(String(32))
+    risk_path: Mapped[list] = mapped_column(json_type)

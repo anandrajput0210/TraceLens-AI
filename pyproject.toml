@@ -26,3 +26,4 @@ dependencies = {file = ["backend/requirements.txt"]}
 testpaths = ["backend"]
 pythonpath = ["backend"]
 addopts = "-ra"
+markers = ["postgres: requires a real PostgreSQL database"]

@@ -15,10 +15,10 @@ from fastapi import (
 
 from app.services.archive_service import safe_extract_zip
 from app.services.analysis_service import (
-    ANALYSES,
     create_analysis,
     run_analysis,
 )
+from app.services.analysis_store import AnalysisStore
 from app.services.github_service import download_github_repository
 
 
@@ -230,8 +230,7 @@ async def start_analysis(
 
 @router.get("/{analysis_id}")
 def get_analysis(analysis_id: str):
-
-    analysis = ANALYSES.get(analysis_id)
+    analysis = AnalysisStore().get(analysis_id)
 
     if analysis is None:
 
