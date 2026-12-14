@@ -1,8 +1,13 @@
 import logging
 import shutil
 import tempfile
+import os
+import uuid
+from datetime import timedelta
 from pathlib import Path
 from zipfile import BadZipFile
+from zipfile import ZipFile
+from fastapi.responses import FileResponse
 
 from fastapi import (
     APIRouter,
@@ -14,6 +19,10 @@ from fastapi import (
     Depends,
 )
 from app.auth.dependencies import require_scope
+from app.core.clock import SystemClock
+from app.db import SessionLocal
+from app.models.db_models import Workspace
+from app.containment.service import contain
 
 from app.services.archive_service import safe_extract_zip
 from app.services.analysis_service import (
@@ -59,6 +68,7 @@ async def start_analysis(
     repository: UploadFile | None = File(None),
     github_url: str | None = Form(None),
     project_name: str | None = Form(None),
+    retain_for_fix: bool = Form(False),
     principal=Depends(require_scope("analyze")),
 ):
     """
@@ -174,6 +184,27 @@ async def start_analysis(
             source_kind="github" if has_github else "zip",
         )
 
+        if retain_for_fix:
+            owner_id = principal["owner_id"]
+            base_root = Path(os.getenv("TRACELENS_WORKSPACE_ROOT", tempfile.gettempdir()) or tempfile.gettempdir())
+            workspace_root = base_root / owner_id / analysis_id
+            tree = workspace_root / "tree"
+            tree.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(repository_path, tree)
+            tree.chmod(0o700)
+            now = SystemClock().now()
+            ttl = int(os.getenv("TRACELENS_WORKSPACE_TTL_MINUTES", "60"))
+            with SessionLocal() as session:
+                session.add(Workspace(
+                    id=str(uuid.uuid4()),
+                    scan_id=analysis_id,
+                    owner_id=owner_id,
+                    relative_root=str(tree),
+                    created_at=now,
+                    expires_at=now + timedelta(minutes=ttl),
+                ))
+                session.commit()
+
         # -----------------------------------------------------
         # Run existing TraceLens pipeline
         # -----------------------------------------------------
@@ -247,3 +278,32 @@ def get_analysis(analysis_id: str, principal=Depends(require_scope("history"))):
         )
 
     return analysis
+
+
+@router.get("/{analysis_id}/workspace.zip")
+def download_workspace(analysis_id: str, principal=Depends(require_scope("fix"))):
+    with SessionLocal() as session:
+        workspace = session.query(Workspace).filter_by(scan_id=analysis_id, owner_id=principal["owner_id"]).first()
+        if workspace is None:
+            raise HTTPException(status_code=404, detail="Retained workspace not found.")
+        if SystemClock().now() >= workspace.expires_at:
+            shutil.rmtree(Path(workspace.relative_root).parent, ignore_errors=True)
+            session.delete(workspace)
+            session.commit()
+            raise HTTPException(status_code=404, detail="Retained workspace expired.")
+        tree = Path(workspace.relative_root)
+    if not tree.is_dir():
+        raise HTTPException(status_code=404, detail="Retained workspace not found.")
+    output = tempfile.NamedTemporaryFile(suffix=".zip", delete=False)
+    output.close()
+    with ZipFile(output.name, "w") as archive:
+        for path in tree.rglob("*"):
+            if path.is_file() and "backups" not in path.relative_to(tree).parts:
+                archive.write(path, path.relative_to(tree))
+    return FileResponse(output.name, media_type="application/zip", filename=f"{analysis_id}-fixed.zip")
+
+
+@router.post("/{analysis_id}/findings/{fingerprint}/contain")
+def contain_finding(analysis_id: str, fingerprint: str, principal=Depends(require_scope("fix"))):
+    return contain(principal["owner_id"], analysis_id, fingerprint)
+

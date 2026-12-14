@@ -9,6 +9,7 @@ from app.middleware.request_size_limit import RequestBodySizeLimitMiddleware
 from app.api.analyze import router as analyze_router
 from app.api.ai import router as ai_router
 from app.api.history import router as history_router
+from app.api.containment import router as containment_router
 from app.db import upgrade_database
 from app.services.analysis_store import AnalysisStore
 DEFAULT_ALLOWED_ORIGINS = (
@@ -98,6 +99,7 @@ app.add_middleware(
 app.include_router(analyze_router)
 app.include_router(ai_router)
 app.include_router(history_router)
+app.include_router(containment_router)
 
 @app.get("/")
 def root():
