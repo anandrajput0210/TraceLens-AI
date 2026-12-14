@@ -1,63 +1,71 @@
 # TraceLens AI
 
-> From security findings to the risks that actually matter.
+TraceLens finds leaked secrets, ranks findings by repository context, offers an opt-in reversible fix on a retained upload copy, and tracks findings across scans as new, persistent, regressed or fixed.
 
-TraceLens AI is a context-aware security risk intelligence platform that helps developers understand which security findings deserve attention first.
+## What it does and does not do
 
-Traditional security scanners can identify many potential security issues, but the same type of finding can have very different importance depending on where it exists in an application.
+- Scans uploaded ZIP repositories or public GitHub repositories.
+- Uses a Python-only application graph to identify when a finding is statically linked to a public route through imports. This is a heuristic, not proof of runtime reachability or exploitability.
+- Redacts evidence in API responses and database records.
+- Requires API-key scopes for protected routes.
+- Keeps retained copies for a configurable TTL; containment does not rotate the original secret.
 
-TraceLens adds repository context to security findings by analyzing:
+```mermaid
+flowchart LR
+  U[User] --> AUTH[API key + rate limit]
+  AUTH --> ING[Ingestion]
+  ING --> SCAN[TraceLens scanners]
+  SCAN --> SEC[Optional SecuVanta detector]
+  SCAN --> GRAPH[Python import graph]
+  SEC --> GRAPH
+  GRAPH --> SCORE[Context scoring]
+  SCORE --> DB[(PostgreSQL)]
+  SCORE --> HISTORY[Lifecycle history]
+  AUTH --> FIX[Retained workspace]
+  FIX --> CONTAIN[Containment + rollback]
+```
 
-- Environment
-- Exposure
-- Static code-relationship hints (not proof of runtime or public reachability)
-- Security severity
-- Detection confidence
-- Repository relationships
+## Fix flow
 
-It then combines these signals into a **Context Risk Score** and prioritizes findings through an interactive dashboard.
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant API as TraceLens API
+  participant W as Retained workspace
+  participant C as Containment engine
+  U->>API: Upload with retain_for_fix
+  API->>W: Copy scan tree, start TTL
+  U->>API: Contain finding fingerprint
+  API->>C: Recover secret and verify fingerprint
+  C->>W: Backup outside tree, replace bytes atomically
+  C->>C: Rescan and verify
+  C-->>U: Result + rotation_required
+```
 
----
+## Security model
 
-## Problem
+Uploads are untrusted data and are never executed or imported. API keys are stored as SHA-256 hashes with a short lookup prefix. Projects and retained workspaces are owner-scoped. The in-process rate limiter is per process and not suitable for several workers. Retained copies expire after `TRACELENS_WORKSPACE_TTL_MINUTES`. Containment changes only the retained copy and never the original repository or Git history.
 
-Security scanners can produce many findings, but developers still need to answer:
+## Environment variables
 
-> **Which finding should I fix first, and why?**
+See [docs/DEPLOY.md](docs/DEPLOY.md) for the full list.
 
-A hardcoded credential in an isolated test file does not necessarily have the same contextual priority as a similar credential associated with production configuration and a publicly reachable application path.
-
-Traditional severity alone does not capture all of this repository context.
-
----
-
-## Solution
-
-TraceLens analyzes a repository and connects security findings with application context.
-
-```text
-Repository
-    ↓
-File Discovery
-    ↓
-Security Detection
-    ↓
-Application Relationship Graph
-    ↓
-Environment + Exposure + Reachability
-    ↓
-Context Risk Score
-    ↓
-Prioritized Findings
-    ↓
-Risk Explanation
-
-## Quick start
-
-For the fastest local demo, install Docker Desktop and run:
+## Run with Docker Compose
 
 ```bash
 docker compose up --build
 ```
 
-Then open `http://localhost:3000` and upload a ZIP of `demo-repo`. Gemini is optional: scanning and contextual ranking work without an API key; AI explanations require `GEMINI_API_KEY` in the root `.env` file. See [DEPLOYMENT.md](DEPLOYMENT.md) for configuration and limitations.
+## Live demo
+
+<!-- TODO: owner to add the live URL after the first successful deploy. -->
+
+## Project structure
+
+- `backend/app/`: FastAPI application
+- `backend/app/scanner/`: detectors and scanner engine
+- `backend/app/identity/`: HMAC fingerprints
+- `backend/app/history/`: lifecycle and project history
+- `backend/app/containment/`: reversible retained-copy fixes
+- `frontend/src/`: Next.js UI
+- `benchmarks/`: benchmark protocol and synthetic corpus

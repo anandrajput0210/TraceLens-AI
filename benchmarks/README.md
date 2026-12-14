@@ -1,5 +1,12 @@
 # TraceLens benchmark starter
 
+## v0, single annotator
+
+The v0 tier is a synthetic, seed-generated, single-analyst corpus. It is far
+smaller than the full protocol below, uses no double labelling and no holdout.
+Its results are not comparable to the full protocol and are not real-world
+accuracy.
+
 ## Status
 
 This is a **candidate corpus**, not a scanned or adjudicated benchmark yet. The repository list must be reviewed, each selected repository must be pinned to an immutable commit SHA, and every labeled finding must be independently checked. Do not report benchmark performance until the dataset has been frozen and labels adjudicated.

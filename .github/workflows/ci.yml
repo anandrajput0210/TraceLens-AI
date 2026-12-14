@@ -29,7 +29,37 @@ jobs:
       - name: Install backend and test dependencies
         run: python -m pip install -e ".[dev]"
       - name: Run backend tests
-        run: python -m pytest -q
+        run: python -m pytest --cov=app --cov-report=term-missing -q
+
+  postgres:
+    name: Postgres migrations and marked tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.6-alpine
+        env:
+          POSTGRES_DB: tracelens
+          POSTGRES_USER: tracelens
+          POSTGRES_PASSWORD: tracelens
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tracelens -d tracelens"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+psycopg://tracelens:tracelens@127.0.0.1:5432/tracelens
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -e ".[dev]"
+      - run: cd backend && python -m app.db upgrade && python -m alembic check
+      - run: python -m pytest -m postgres -q
 
   frontend:
     name: Frontend lint and build
