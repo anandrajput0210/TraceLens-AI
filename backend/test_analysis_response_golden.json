@@ -1,0 +1,47 @@
+{
+  "queued": {
+    "analysis_id": "32_hex_or_urlsafe_chars",
+    "status": "queued",
+    "progress": 0,
+    "repository": "demo-repo"
+  },
+  "completed": {
+    "analysis_id": "32_hex_or_urlsafe_chars",
+    "status": "completed",
+    "progress": 100,
+    "repository": "demo-repo",
+    "files_analyzed": 1,
+    "findings_count": 1,
+    "overall_score": 1.0,
+    "risk_level": "LOW",
+    "scoring_policy": {},
+    "findings": [
+      {
+        "id": "F001",
+        "rule_id": "SEC-001",
+        "title": "Example",
+        "category": "Secret",
+        "file": "demo.py",
+        "line": 1,
+        "evidence": "[REDACTED]",
+        "base_severity": "HIGH",
+        "confidence": 1.0,
+        "environment": "PRODUCTION",
+        "environment_confidence": 1.0,
+        "exposure": "PUBLIC",
+        "exposure_confidence": 1.0,
+        "reachability": "UNKNOWN",
+        "context_score": 1.0,
+        "risk_level": "LOW",
+        "risk_path": ["demo.py"]
+      }
+    ],
+    "errors": []
+  },
+  "failed": {
+    "analysis_id": "32_hex_or_urlsafe_chars",
+    "status": "failed",
+    "progress": 100,
+    "error": "[REDACTED]"
+  }
+}
