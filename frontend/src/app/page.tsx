@@ -11,11 +11,16 @@ export default function Home() {
   const [file, setFile] = useState<File | null>(null);
 const [githubUrl, setGithubUrl] = useState("");
 const [inputMode, setInputMode] = useState<"zip" | "github">("zip");
+const [apiKey, setApiKey] = useState(() =>
+  typeof window === "undefined" ? "" : sessionStorage.getItem("tracelens_api_key") || ""
+);
+const [retainForFix, setRetainForFix] = useState(false);
 
 const [analysisId, setAnalysisId] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
 
   async function analyzeRepository() {
   if (inputMode === "zip" && !file) return;
@@ -25,6 +30,12 @@ const [analysisId, setAnalysisId] = useState<string | null>(null);
   setLoading(true);
   setError("");
   setAnalysis(null);
+  if (!apiKey) {
+    setError("Enter a TraceLens API key.");
+    setLoading(false);
+    return;
+  }
+  sessionStorage.setItem("tracelens_api_key", apiKey);
 
   try {
     const formData = new FormData();
@@ -36,22 +47,24 @@ const [analysisId, setAnalysisId] = useState<string | null>(null);
     if (inputMode === "github") {
       formData.append("github_url", githubUrl.trim());
     }
+    formData.append("retain_for_fix", String(retainForFix));
 
     const response = await fetch(
       `${API_BASE_URL}/api/analyze`,
       {
         method: "POST",
         body: formData,
+        headers: { Authorization: `Bearer ${apiKey}` },
       }
     );
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => null);
 
-      throw new Error(
-        errorData?.detail ||
-          `Backend returned ${response.status}`
-      );
+      if (response.status === 401) throw new Error("401: Missing or invalid API key.");
+      if (response.status === 403) throw new Error("403: API key lacks the required scope.");
+      if (response.status === 429) throw new Error("429: Rate limit exceeded.");
+      throw new Error(errorData?.detail || `Backend returned ${response.status}`);
     }
 
     const data = await response.json();
@@ -81,7 +94,8 @@ const [analysisId, setAnalysisId] = useState<string | null>(null);
     const poll = async () => {
       try {
         const response = await fetch(
-          `${API_BASE_URL}/api/analyze/${analysisId}`
+          `${API_BASE_URL}/api/analyze/${analysisId}`,
+          { headers: { Authorization: `Bearer ${apiKey}` } }
         );
 
         if (!response.ok) {
@@ -122,7 +136,7 @@ const [analysisId, setAnalysisId] = useState<string | null>(null);
     return () => {
       cancelled = true;
     };
-  }, [analysisId]);
+  }, [analysisId, apiKey]);
 
   /*
    * -------------------------------------------------------
@@ -217,7 +231,7 @@ onReset={() => {
         <p className="mt-7 max-w-2xl text-lg leading-8 text-gray-400">
           TraceLens connects security findings to your
           application&apos;s environment, exposure and
-          reachability to show what matters first.
+          static Python route-import relationships to show what matters first.
         </p>
 
         <div className="mt-12 w-full max-w-2xl rounded-2xl border border-white/10 bg-white/[0.03] p-3 shadow-2xl shadow-black/40">
@@ -260,6 +274,26 @@ onReset={() => {
 
   </div>
 
+
+  <label className="mb-3 block text-left">
+    <span className="mb-2 block text-xs text-gray-400">TraceLens API key</span>
+    <input
+      type="password"
+      value={apiKey}
+      onChange={(event) => setApiKey(event.target.value)}
+      placeholder="tlk_..."
+      className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white outline-none focus:border-red-500/40"
+    />
+  </label>
+
+  <label className="mb-3 flex items-center gap-3 rounded-xl border border-white/10 px-4 py-3 text-left text-xs text-gray-400">
+    <input
+      type="checkbox"
+      checked={retainForFix}
+      onChange={(event) => setRetainForFix(event.target.checked)}
+    />
+    Keep a copy so I can apply fixes (deleted after 60 minutes, or the configured TTL)
+  </label>
 
   {/* ZIP INPUT */}
 
@@ -364,7 +398,7 @@ onReset={() => {
         <div className="mt-10 flex flex-wrap justify-center gap-3">
           {[
             "Context-aware",
-            "Reachability",
+            "Static route links",
             "Risk prioritization",
             "AI-assisted",
           ].map((item) => (
@@ -392,7 +426,7 @@ onReset={() => {
           <Feature
             number="02"
             title="Trace"
-            description="Connect findings to application structure, exposure and reachable application paths."
+            description="Connect findings to application structure, exposure and Python import paths statically linked to public routes."
           />
 
           <Feature

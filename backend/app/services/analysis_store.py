@@ -9,7 +9,7 @@ from pathlib import Path
 
 from app.core.clock import Clock, SystemClock
 from app.db import SessionLocal
-from app.models.db_models import FindingRecord, FindingHistory, Owner, Project, Scan
+from app.models.db_models import Containment, FindingRecord, FindingHistory, Owner, Project, Scan, Workspace
 from app.history.lifecycle import analyze_lifecycle
 
 
@@ -217,6 +217,10 @@ class AnalysisStore:
             })
             records = session.query(FindingRecord).filter_by(scan_id=scan.id).all()
             for record in records:
+                history = session.query(FindingHistory).filter_by(project_id=scan.project_id, fingerprint=record.fingerprint).first()
+                workspace = session.query(Workspace).filter_by(scan_id=scan.id, owner_id=project.owner_id).first()
+                containment = session.query(Containment).filter_by(scan_id=scan.id, fingerprint=record.fingerprint).order_by(Containment.created_at.desc()).first()
+                fixable = bool(workspace and record.fingerprint and record.rule_id in {"SEC-001", "SEC-002"})
                 base["findings"].append({
                     "id": record.finding_key,
                     "rule_id": record.rule_id,
@@ -237,6 +241,9 @@ class AnalysisStore:
                     "risk_path": record.risk_path,
                     "fingerprint": record.fingerprint,
                     "detected_by": record.detected_by,
+                    "lifecycle": history.status if history else "NEW",
+                    "fixable": fixable,
+                    "containment": {"status": containment.status, "containment_id": containment.id} if containment else None,
                 })
             return base
 

@@ -16,6 +16,11 @@ export type Finding = {
   context_score: number;
   risk_level: string;
   risk_path: string[];
+  fingerprint?: string;
+  detected_by?: "tracelens" | "secuvanta" | "both";
+  lifecycle?: "NEW" | "PERSISTENT" | "REGRESSED" | "FIXED";
+  fixable?: boolean;
+  containment?: { status: string; containment_id?: string } | null;
 };
 
 export type ScoringPolicy = {
